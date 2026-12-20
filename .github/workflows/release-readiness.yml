@@ -1,0 +1,51 @@
+name: Release Readiness
+
+on:
+  pull_request:
+    branches:
+      - "release/**"
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without leading v (e.g., 1.2.0)"
+        required: true
+        type: string
+      checklist:
+        description: "Optional path to completed checklist markdown"
+        required: false
+        type: string
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Determine version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=Unreleased" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run release readiness check
+        run: |
+          ARGS="--version ${{ steps.meta.outputs.version }} --changelog CHANGELOG.md"
+          if [ -n "${{ inputs.checklist }}" ]; then
+            ARGS="$ARGS --checklist ${{ inputs.checklist }}"
+          fi
+          python3 scripts/check_release.py $ARGS
